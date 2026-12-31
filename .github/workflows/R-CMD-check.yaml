@@ -11,17 +11,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   check:
     runs-on: ${{ matrix.config.os }}
+    timeout-minutes: 30
     name: ${{ matrix.config.os }} (R ${{ matrix.config.r }})
     strategy:
       fail-fast: false
       matrix:
-        config:
-          - {os: ubuntu-latest, r: 'release'}
-          - {os: ubuntu-latest, r: '4.5'}
-          - {os: ubuntu-latest, r: '4.6'}
+        config: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","r":"release"}]' || '[{"os":"ubuntu-latest","r":"release"},{"os":"ubuntu-latest","r":"4.5"},{"os":"ubuntu-latest","r":"4.6"}]') }}
     env:
       R_REMOTES_UPGRADE: never
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -30,8 +32,10 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-tinytex@v2
+        if: github.event_name != 'pull_request'
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
@@ -44,9 +48,9 @@ jobs:
           needs: check
       - uses: r-lib/actions/check-r-package@v2
         with:
-          args: 'c("--no-manual", "--as-cran")'
+          args: ${{ github.event_name == 'pull_request' && 'c("--no-manual", "--as-cran", "--ignore-vignettes")' || 'c("--no-manual", "--as-cran")' }}
           # The vignette PDFs embed figures; without compacting them at build
           # time the check reports that 'gs+qpdf' could still shrink them.
-          build_args: 'c("--no-manual", "--compact-vignettes=both")'
+          build_args: ${{ github.event_name == 'pull_request' && 'c("--no-manual", "--no-build-vignettes")' || 'c("--no-manual", "--compact-vignettes=both")' }}
         env:
           _R_CHECK_CRAN_INCOMING_: false
