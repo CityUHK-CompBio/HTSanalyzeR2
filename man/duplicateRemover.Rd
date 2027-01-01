@@ -16,8 +16,13 @@ a same construct be kept). The current version provides "min" (minimum),
 "max" (maximum), "average" and "fc.avg" (fold change average).
 The minimum and maximum should be understood in terms of absolute values
 (i.e. min/max effect, no matter the sign). The fold change average method
-converts the fold changes to ratios, averages them and converts the average
-back to a fold change.}
+expects signed fold changes (typically \code{<= -1} or \code{>= 1}, where
+negative values denote down-regulation), converts values below 1 via
+\code{abs(1 / x)} to ratios, averages them, and converts averages below 1
+back via \code{-1 / avg}. Zero values are rejected to avoid division by
+zero; values in \code{(-1, 1)} are retained for legacy compatibility, so
+unsigned ratios should be converted to signed fold changes before calling
+\code{method = "fc.avg"}.}
 }
 \value{
 A named vector of phenotypes with duplicates removed.
