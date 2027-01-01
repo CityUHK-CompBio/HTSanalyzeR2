@@ -213,8 +213,13 @@ setMethod("preprocess", signature = "GSCA",
 #' "max" (maximum), "average" and "fc.avg" (fold change average).
 #' The minimum and maximum should be understood in terms of absolute values
 #' (i.e. min/max effect, no matter the sign). The fold change average method
-#' converts the fold changes to ratios, averages them and converts the average
-#' back to a fold change.
+#' expects signed fold changes (typically \code{<= -1} or \code{>= 1}, where
+#' negative values denote down-regulation), converts values below 1 via
+#' \code{abs(1 / x)} to ratios, averages them, and converts averages below 1
+#' back via \code{-1 / avg}. Zero values are rejected to avoid division by
+#' zero; values in \code{(-1, 1)} are retained for legacy compatibility, so
+#' unsigned ratios should be converted to signed fold changes before calling
+#' \code{method = "fc.avg"}.
 #'
 #' @return A named vector of phenotypes with duplicates removed.
 #'
@@ -257,6 +262,9 @@ duplicateRemover <- function(geneList, method = "max") {
   } else if (method == "average") {
     data.processed <- vapply(rows, function(idx) mean(geneList[idx]), numeric(1))
   } else if (method == "fc.avg") {
+    if (any(geneList == 0, na.rm = TRUE)) {
+      stop("duplicateRemover(method = 'fc.avg') does not accept zero fold changes (division by zero).\n")
+    }
     neg.fcs <- which(geneList < 1)
     geneListRatios <- geneList
     #convert from fold change to ratio

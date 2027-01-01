@@ -382,7 +382,7 @@ analyzeGeneSetCollections <-
       ## identify gene set collections with adjusted GSEA pvalues < pValueCutoff
       sign.gsea.adj <- lapply(GSEA.results.list, function(x) {
         if (nrow(x) > 0) {
-          a <- which(x[, "Adjusted.Pvalue"] <= pValueCutoff)
+          a <- which(x[, "Adjusted.Pvalue"] < pValueCutoff)
           x <- x[a, , drop = FALSE]
           if (length(a) > 1) {
             x <- x[order(x[, "Adjusted.Pvalue"]), , drop = FALSE]
@@ -589,8 +589,9 @@ calcGSEA <-
       })
 
       sapply(groups[[as.character(overlap)]], function(gScore) {
-        p <- mean(gScore > perm)
-        pVal <- 2 * (ifelse(p > 0.5, 1 - p, p))
+        ## Phipson-Smyth (+1) two-sided permutation p-value with >= tie handling
+        ## so zero-signal ties approach 1 and tail results never collapse to 0.
+        pVal <- (sum(abs(perm) >= abs(gScore)) + 1) / (length(perm) + 1)
 
         c(gScore, pVal, NA)
       })
@@ -649,17 +650,21 @@ getLeadingEdge <- function(geneList, geneSet, exponent=1) {
   } else {
     hits <- rep(FALSE, N)
     hits[which(!is.na(match(names(geneList), geneSet)))] <- TRUE
-    if(sum(hits)!=0) {
-      Phit[which(hits)]<-abs(geneList[which(hits)])^exponent
-      NR=sum(Phit)
-      Pmiss[which(!hits)]<-1/(N-nh)
-      Phit=cumsum(Phit/NR)
-      Pmiss=cumsum(Pmiss)
-      runningES<-Phit-Pmiss
-      ESmax<-max(runningES)
-      ESmin<-min(runningES)
-      ES<-ifelse(abs(ESmin)>abs(ESmax), ESmin, ESmax)
+    if (sum(hits) == 0 || nh >= N) {
+      return("")
     }
+    Phit[which(hits)] <- abs(geneList[which(hits)])^exponent
+    NR <- sum(Phit)
+    if (NR == 0 || !is.finite(NR)) {
+      return("")
+    }
+    Pmiss[which(!hits)] <- 1 / (N - nh)
+    Phit <- cumsum(Phit / NR)
+    Pmiss <- cumsum(Pmiss)
+    runningES <- Phit - Pmiss
+    ESmax <- max(runningES)
+    ESmin <- min(runningES)
+    ES <- ifelse(abs(ESmin) > abs(ESmax), ESmin, ESmax)
   }
   names(runningES) <- names(geneList)
 
@@ -669,7 +674,7 @@ getLeadingEdge <- function(geneList, geneSet, exponent=1) {
   ## score. For a negative ES, it is the set of members that appear
   ## subsequent to the peak score.
   ## (https://software.broadinstitute.org/gsea/doc/GSEAUserGuideFrame.html)
-  ES.pos <- which(runningES == ES)
+  ES.pos <- which(runningES == ES)[1]
   if(ES == ESmax){
     leadingEdge <- names(runningES)[1:ES.pos]
     leadingEdge <- intersect(leadingEdge, geneSet)
